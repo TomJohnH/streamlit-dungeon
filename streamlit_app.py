@@ -171,7 +171,8 @@ local_css("style.css")
 
 game = st.session_state.get("game")
 
-if game is None:
+# a game started before an update of the code does not fit the new version: start over
+if not isinstance(game, game_def.Game):
     intro_screen()
 elif game.status == "playing":
     if st.query_params.get("dev") == "1":
