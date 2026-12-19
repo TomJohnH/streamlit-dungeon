@@ -30,6 +30,8 @@ h3 {
     height: auto;
     max-width: none;
     border-radius: 0;
+    /* newer streamlit sets scale-down, which leaves gaps between enlarged tiles */
+    object-fit: fill;
     image-rendering: pixelated;
 }
 
@@ -96,7 +98,8 @@ h3 {
     font-size: 0.875rem;
 }
 
-.hud img {
+.hud span img {
+    object-fit: fill;
     height: 1.25rem;
     vertical-align: middle;
     image-rendering: pixelated;
