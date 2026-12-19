@@ -143,12 +143,15 @@ player_stats = {
     "potions": 0,
 }
 
-# damage: min, max per hit. Weapons without a price cannot be sold by a merchant
+# from the weakest to the strongest. damage: min, max per hit. Weapons without a price cannot be sold by a merchant
 weapons = {
     "dagger": {"name": "Dagger", "image": "tileset/weapon_dagger_steel.png", "damage": (2, 5)},
     "short_sword": {"name": "Short sword", "image": "tileset/weapon_sword_small.png", "damage": (3, 6)},
     "steel_sword": {"name": "Steel sword", "image": "tileset/weapon_sword_steel.png", "damage": (4, 8), "price": 35},
     "war_hammer": {"name": "War hammer", "image": "tileset/weapon_hammer.png", "damage": (6, 10), "price": 70},
+    "katana": {"name": "Silver katana", "image": "tileset/weapon_katana_silver.png", "damage": (8, 13), "price": 110},
+    "ruby_sword": {"name": "Ruby sword", "image": "tileset/weapon_sword_ruby.png", "damage": (11, 16), "price": 160},
+    "sledgehammer": {"name": "Sledgehammer", "image": "tileset/weapon_sledgehammer.png", "damage": (14, 22), "price": 230},
 }
 
 potion_price = 12
@@ -165,12 +168,31 @@ chest_gold = (5, 20)
 # speed: actions per turn; 2 moves two tiles, 0.5 acts every other turn (never more than one attack per turn)
 # gold: min, max dropped when defeated
 # optional - size: sprite width in tiles, disguise: looks like a chest until touched
+# floors: first and last random floor it appears on
 monster_types = {
-    "skeleton": {"name": "Skeleton", "image": "other/monster.gif", "hp": 8, "damage": (2, 5), "xp": 5, "gold": (2, 6), "chase": 0.6, "speed": 1},
-    "imp": {"name": "Imp", "image": "other/imp.gif", "hp": 4, "damage": (1, 3), "xp": 3, "gold": (1, 4), "chase": 0.8, "speed": 2},
-    "mimic": {"name": "Mimic", "image": "other/mimic.png", "hp": 10, "damage": (2, 5), "xp": 8, "gold": (10, 20), "chase": 0.3, "speed": 1, "disguise": True},
-    "ogre": {"name": "Ogre", "image": "tileset/monster_ogre.png", "hp": 20, "damage": (4, 8), "xp": 15, "gold": (15, 25), "chase": 0.9, "speed": 0.5, "size": 2},
+    "bat": {"name": "Bat", "image": "tileset/monster_bat.png", "hp": 3, "damage": (1, 2), "xp": 2, "gold": (0, 2), "chase": 0.5, "speed": 2, "floors": (1, 4)},
+    "imp": {"name": "Imp", "image": "other/imp.gif", "hp": 4, "damage": (1, 3), "xp": 3, "gold": (1, 4), "chase": 0.8, "speed": 2, "floors": (1, 5)},
+    "goblin": {"name": "Goblin", "image": "tileset/monster_goblin.png", "hp": 6, "damage": (1, 4), "xp": 4, "gold": (3, 8), "chase": 0.7, "speed": 1, "floors": (1, 5)},
+    "skeleton": {"name": "Skeleton", "image": "other/monster.gif", "hp": 8, "damage": (2, 5), "xp": 5, "gold": (2, 6), "chase": 0.6, "speed": 1, "floors": (1, 7)},
+    "mimic": {"name": "Mimic", "image": "other/mimic.png", "hp": 10, "damage": (2, 5), "xp": 8, "gold": (10, 20), "chase": 0.3, "speed": 1, "disguise": True, "floors": (1, 99)},
+    "zombie": {"name": "Zombie", "image": "tileset/monster_zombie_green.png", "hp": 16, "damage": (3, 6), "xp": 8, "gold": (2, 8), "chase": 0.8, "speed": 0.5, "floors": (2, 8)},
+    "orc": {"name": "Orc", "image": "tileset/monster_orc.png", "hp": 14, "damage": (3, 6), "xp": 10, "gold": (5, 12), "chase": 0.7, "speed": 1, "floors": (3, 99)},
+    "ogre": {"name": "Ogre", "image": "tileset/monster_ogre.png", "hp": 20, "damage": (4, 8), "xp": 15, "gold": (15, 25), "chase": 0.9, "speed": 0.5, "size": 2, "floors": (3, 99)},
+    "fire": {"name": "Fire elemental", "image": "tileset/monster_elemental_fire.png", "hp": 14, "damage": (4, 8), "xp": 14, "gold": (5, 15), "chase": 0.6, "speed": 2, "floors": (5, 99)},
+    "dark_knight": {"name": "Dark knight", "image": "tileset/monster_dark_knight.png", "hp": 28, "damage": (5, 9), "xp": 20, "gold": (15, 30), "chase": 0.8, "speed": 1, "floors": (5, 99)},
+    "demon": {"name": "Demon", "image": "tileset/monster_demon.png", "hp": 45, "damage": (7, 13), "xp": 35, "gold": (30, 60), "chase": 0.8, "speed": 1, "size": 2, "floors": (7, 99)},
 }
+
+# ---------------- random levels ----------------
+
+# every floor has this many points to spend on monsters, each costs its xp
+monster_budget = 15
+monster_budget_per_floor = 12
+max_monsters = 14
+# health and damage of monsters grow with every random floor: 0.1 means +10%
+monster_growth = 0.08
+merchant_chance = 0.7
+chest_weapon_chance = 0.2
 
 # monsters further away than this (in tiles, on either axis) do not act
 monster_sight = 8
@@ -244,7 +266,32 @@ tileset_movable = {
     "FL": True,
 }
 
+# tiles used by the random levels; these go by the name of their file
+wall_details = [
+    "WMB", "wall_missing_brick_1", "wall_pipe_1", "wall_pipe_2", "wall_pipe_small",
+    "wall_gratings", "wall_drain_gate", "wall_goo",
+]
+_wall_tiles = [
+    *wall_details[1:],
+    "Wall_inner_e", "Wall_inner_w", "Wall_inner_se", "Wall_inner_sw",
+    "floor_edge_1", "floor_edge_2", "gargoyle_top_1",
+    "wall_flag_blue", "wall_flag_green", "wall_flag_red", "wall_flag_yellow",
+    "wall_gargoyle_blue_1", "wall_gargoyle_green_1", "wall_gargoyle_red_1",
+    "column", "boxes_stacked", "door_closed",
+]
+_floor_tiles = [
+    "floor_stain_2", "floor_stain_3", "floor_stain_goo", "Edge_single_crack", "skull",
+    "Floor_stain_e", "Floor_stain_w", "Floor_stain_ne", "Floor_stain_nw",
+    "floor_mud_mid_1", "floor_mud_mid_2", "floor_mud_n_1", "floor_mud_n_2", "floor_mud_s_1", "floor_mud_s_2",
+    "floor_mud_e", "floor_mud_w", "floor_mud_ne", "floor_mud_nw", "floor_mud_se", "floor_mud_sw",
+    "floor_gargoyle_blue_basin", "floor_gargoyle_green_basin", "floor_gargoyle_red_basin",
+]
+for _name in _wall_tiles + _floor_tiles:
+    tileset[_name] = local_image(f"tileset/{_name}.png")
+    tileset_movable[_name] = _name in _floor_tiles
+
 player_img = local_image("other/player.gif")
-chest_img = local_image("tileset/chest_golden_open_full.png")
+chest_img = local_image("tileset/chest_golden_closed.png")
+empty_chest_img = local_image("tileset/chest_golden_open_empty.png")
 merchant_img = local_image("tileset/npc_merchant.png")
 potion_img = local_image("tileset/flask_big_red.png")

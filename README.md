@@ -14,11 +14,13 @@ Move with the arrow keys, WASD or the on-screen buttons. Walk into a monster to 
 
 Open the app with `?dev=1` in the address to get the developer options (god mode and fly mode).
 
-To add a level, put its csv file in the main folder, add its config to `level_config` in `game_config.py` and its name to `level_order`. Balance settings are in the same file.
+The endless dungeon is random and gets harder with every floor, the classic one has two handmade floors. To add a handmade level, put its csv file in the main folder, add its config to `level_config` in `game_config.py` and its name to `level_order`. Balance settings are in the same file.
 
 **Change log:**
 
 19.12.2026
+- endless dungeon with random levels that get harder with every floor (`level_generator.py`)
+- many more tiles, monsters and weapons from the tileset
 - fog of war: you only see what is in your line of sight
 - merchant and weapons, so gold is finally useful
 - new monster types: fast imps, mimics disguised as chests and a slow but strong ogre

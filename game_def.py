@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import game_config
+import level_generator
 
 DIRECTIONS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 
@@ -47,17 +48,24 @@ class Monster:
     x: int
     y: int
     type: str
+    power: float = 1  # multiplies health and damage
     hp: int = 0
+    max_hp: int = 0
     disguised: bool = False
     energy: float = 0  # collects speed every turn; each action costs 1
 
     def __post_init__(self):
-        self.hp = self.stats["hp"]
+        self.hp = self.max_hp = round(self.stats["hp"] * self.power)
         self.disguised = self.stats.get("disguise", False)
 
     @property
     def stats(self):
         return game_config.monster_types[self.type]
+
+    @property
+    def damage(self):
+        low, high = self.stats["damage"]
+        return round(low * self.power), round(high * self.power)
 
 
 @dataclass
@@ -66,10 +74,14 @@ class Game:
 
     player: Player = field(default_factory=Player)
     status: str = "playing"  # "playing", "dead" or "won"
+    endless: bool = False  # random levels without end, or the handmade ones
     level_index: int = 0
+    level_data: dict = field(default_factory=dict)
     tiles: list = field(default_factory=list)
     monsters: list = field(default_factory=list)
+    solid: set = field(default_factory=set)  # tiles taken by columns and crates
     chests: dict = field(default_factory=dict)  # position -> weapon inside, or None for gold
+    opened_chests: set = field(default_factory=set)
     potions: set = field(default_factory=set)
     visible: set = field(default_factory=set)  # tiles the player sees now
     explored: set = field(default_factory=set)  # tiles seen so far on this level
@@ -83,14 +95,15 @@ class Game:
     fly_mode: bool = False
 
     @property
-    def level_data(self):
-        return LEVELS[game_config.level_order[self.level_index]]
-
-    @property
     def merchant(self):
         """Position of the merchant, or None if there is none on this level."""
         data = self.level_data.get("merchant")
         return (data["x"], data["y"]) if data else None
+
+    @property
+    def floor_label(self):
+        floor = self.level_index + 1
+        return str(floor) if self.endless else f"{floor}/{len(game_config.level_order)}"
 
     def say(self, message):
         self.log.append(message)
@@ -99,23 +112,35 @@ class Game:
 LEVELS = json.loads(game_config.level_config)
 
 
-def new_game():
-    game = Game()
+def new_game(endless=False):
+    game = Game(endless=endless)
     load_level(game, 0)
-    game.say("You enter the dungeon. Find the ladder down.")
+    if endless:
+        game.say("The door locks behind you. How deep can you go?")
+    else:
+        game.say("You enter the dungeon. Find the ladder down.")
     return game
 
 
 def load_level(game, level_index):
     """Put the player at the start of a level and fill it with monsters and items."""
     game.level_index = level_index
-    data = game.level_data
-    with open(Path(__file__).parent / data["level_csv"], newline="") as f:
-        game.tiles = list(csv.reader(f))
+    if game.endless:
+        data = level_generator.generate_level(level_index + 1)
+        game.tiles = data["tiles"]
+        power = 1 + game_config.monster_growth * level_index
+    else:
+        data = LEVELS[game_config.level_order[level_index]]
+        with open(Path(__file__).parent / data["level_csv"], newline="") as f:
+            game.tiles = list(csv.reader(f))
+        power = 1
+    game.level_data = data
     game.player.x, game.player.y = data["player_xy"]["x"], data["player_xy"]["y"]
     game.monsters = [
-        Monster(m["x"], m["y"], m["type"]) for m in data["monsters"].values()
+        Monster(m["x"], m["y"], m["type"], power) for m in data["monsters"].values()
     ]
+    game.solid = {(b["x"], b["y"]) for b in data["boxes"].values() if b.get("solid")}
+    game.opened_chests = set()
     game.chests = {(c["x"], c["y"]): c.get("weapon") for c in data["chests"].values()}
     game.potions = {(p["x"], p["y"]) for p in data["potions"].values()}
     game.explored = set()
@@ -142,7 +167,7 @@ def line_is_clear(game, x1, y1, x2, y2):
         if doubled <= dx:
             error += dx
             y1 += step_y
-        if (x1, y1) != (x2, y2) and not is_walkable(game, x1, y1):
+        if (x1, y1) != (x2, y2) and not is_floor(game, x1, y1):
             return False
     return True
 
@@ -155,7 +180,7 @@ def update_vision(game):
         for x in range(px - radius, px + radius + 1):
             in_radius = (x - px) ** 2 + (y - py) ** 2 <= radius * (radius + 1)
             # check both ways, so that seeing is mutual
-            if in_radius and is_walkable(game, x, y) and (
+            if in_radius and is_floor(game, x, y) and (
                 line_is_clear(game, px, py, x, y) or line_is_clear(game, x, y, px, py)
             ):
                 floor.add((x, y))
@@ -166,7 +191,7 @@ def update_vision(game):
         for x, y in floor
         for dx in (-1, 0, 1)
         for dy in (-2, -1, 0, 1)
-        if not is_walkable(game, x + dx, y + dy)
+        if not is_floor(game, x + dx, y + dy)
     }
     game.visible = floor | walls
     game.explored |= game.visible
@@ -183,8 +208,12 @@ def in_map(game, x, y):
     return 1 <= y <= len(game.tiles) and 1 <= x <= len(game.tiles[y - 1])
 
 
-def is_walkable(game, x, y):
+def is_floor(game, x, y):
     return in_map(game, x, y) and game_config.tileset_movable[game.tiles[y - 1][x - 1]]
+
+
+def is_walkable(game, x, y):
+    return is_floor(game, x, y) and (x, y) not in game.solid
 
 
 def monster_at(game, x, y):
@@ -288,6 +317,7 @@ def enter_tile(game):
 
     if position in game.chests:
         weapon = game.chests.pop(position)
+        game.opened_chests.add(position)
         if weapon and is_better_weapon(player, weapon):
             player.weapon = weapon
             name = game_config.weapons[weapon]["name"]
@@ -306,7 +336,7 @@ def enter_tile(game):
         game.say("You pick up a health potion.")
 
     if position == (data["exit"]["x"], data["exit"]["y"]):
-        if game.level_index + 1 < len(game_config.level_order):
+        if game.endless or game.level_index + 1 < len(game_config.level_order):
             load_level(game, game.level_index + 1)
             game.say(f"You climb down to floor {game.level_index + 1}.")
         else:
@@ -325,9 +355,14 @@ def is_better_weapon(player, weapon):
 
 
 def shop_offers(game):
-    """Return (item, label, price) for everything the merchant can sell to the player."""
+    """
+    Return (item, label, price) for everything the merchant can sell to the player:
+    potions and at most two weapons, the cheapest ones better than the current.
+    """
     offers = []
     for item in game.level_data["merchant"]["stock"]:
+        if len(offers) == 3:
+            break
         if item == "potion":
             label = f"Health potion (+{game_config.potion_heal} HP)"
             offers.append((item, label, game_config.potion_price))
@@ -385,7 +420,7 @@ def attack_player(game, monster):
     if game.god_mode:
         game.say(f"The {name} cannot hurt you.")
         return
-    damage = random.randint(*monster.stats["damage"])
+    damage = random.randint(*monster.damage)
     game.player.hp = max(0, game.player.hp - damage)
     game.say(f"The {name} hits you for {damage}.")
     if game.player.hp == 0:
@@ -457,43 +492,49 @@ def render_view(game):
             if tile != "E" and (x, y) in game.explored:
                 html.append(sprite(tileset[tile], x, y))
 
-    for x, y in sorted(game.chests):
-        if in_view(x, y) and (x, y) in game.explored:
-            html.append(sprite(game_config.chest_img, x, y))
-    for x, y in sorted(game.potions):
-        if in_view(x, y) and (x, y) in game.explored:
-            html.append(sprite(game_config.potion_img, x, y, css_class="potion"))
-    if game.merchant in game.explored and in_view(*game.merchant):
-        html.append(sprite(game_config.merchant_img, *game.merchant))
+    def seen(x, y):
+        return in_view(x, y) and (x, y) in game.explored
 
-    for layer in ("boxes", "voids", "torches"):
-        for item in data[layer].values():
-            span = max(1, item.get("z", item["x"]) - item["x"])
+    def layer(name):
+        """Sprites of a layer from the level config, as (y, html)."""
+        for item in data.get(name, {}).values():
+            x, y = item["x"], item["y"]
+            span = max(1, item.get("z", x) - x)
             # wide sprites may start on a tile without floor, so any of their tiles will do
-            explored = any((item["x"] + i, item["y"]) in game.explored for i in range(span))
-            if explored and in_view(item["x"], item["y"]):
-                html.append(sprite(tileset[item["text"]], item["x"], item["y"], span))
+            if in_view(x, y) and any((x + i, y) in game.explored for i in range(span)):
+                yield y, sprite(tileset[item["text"]], x, y, span)
 
+    # things lying on the floor or hanging on the walls
+    html += [image for _, image in layer("decor")]
+    for image, positions, css_class in (
+        (game_config.empty_chest_img, game.opened_chests, ""),
+        (game_config.chest_img, game.chests, ""),
+        (game_config.potion_img, game.potions, "potion"),
+    ):
+        html += [sprite(image, x, y, css_class=css_class) for x, y in sorted(positions) if seen(x, y)]
+    html += [image for _, image in layer("voids")]
+
+    # things standing on the floor: those closer to the viewer cover the ones behind them
+    standing = [*layer("boxes"), *layer("torches")]
+    if game.merchant and seen(*game.merchant):
+        standing.append((game.merchant[1], sprite(game_config.merchant_img, *game.merchant)))
     for monster in game.monsters:
+        x, y = monster.x, monster.y
         if monster.disguised:
             # drawn like a real chest, also when it is out of sight
-            if in_view(monster.x, monster.y) and (monster.x, monster.y) in game.explored:
-                html.append(sprite(game_config.chest_img, monster.x, monster.y))
-        elif (monster.x, monster.y) in game.visible:
+            if seen(x, y):
+                standing.append((y, sprite(game_config.chest_img, x, y)))
+        elif (x, y) in game.visible:
             image = game_config.local_image(monster.stats["image"])
             size = monster.stats.get("size", 1)
-            html.append(
-                f'<img class="sprite" alt="" src="{image}" '
-                f'style="{position(monster.x - (size - 1) / 2, monster.y, size)}">'
-            )
-            if monster.hp < monster.stats["hp"]:
-                health = monster.hp * 100 / monster.stats["hp"]
-                html.append(
-                    f'<div class="monster-hp" style="{position(monster.x, monster.y)}">'
-                    f'<div style="width:{health:.0f}%"></div></div>'
-                )
-
-    html.append(sprite(game_config.player_img, player.x, player.y))
+            style = position(x - (size - 1) / 2, y, size)
+            standing.append((y, f'<img class="sprite" alt="" src="{image}" style="{style}">'))
+            if monster.hp < monster.max_hp:
+                health = monster.hp * 100 / monster.max_hp
+                bar = f'<div style="width:{health:.0f}%"></div>'
+                standing.append((y, f'<div class="monster-hp" style="{position(x, y)}">{bar}</div>'))
+    standing.append((player.y, sprite(game_config.player_img, player.x, player.y)))
+    html += [image for _, image in sorted(standing, key=lambda item: item[0])]
 
     if game.bubble:
         # a 5 tiles wide box above the player (below, when too close to the top)
@@ -520,7 +561,7 @@ def render_hud(game):
         f"<span>💰 {player.gold}</span>"
         f"<span>🧪 {player.potions}</span>"
         f"<span>⭐ Lvl {player.level} ({player.xp}/{player.xp_needed})</span>"
-        f"<span>Floor {game.level_index + 1}/{len(game_config.level_order)}</span>"
+        f"<span>Floor {game.floor_label}</span>"
         "</div>"
     )
 
@@ -532,7 +573,7 @@ def render_log(game, lines=3):
 
 def render_summary(game):
     stats = {
-        "Floor": f"{game.level_index + 1}/{len(game_config.level_order)}",
+        "Floor": game.floor_label,
         "Level": game.player.level,
         "Weapon": game_config.weapons[game.player.weapon]["name"],
         "Kills": game.kills,

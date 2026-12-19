@@ -26,8 +26,12 @@ def local_css(file_name):
 # ------------------------------------------------------------
 
 
-def start_callback():
-    st.session_state["game"] = game_def.new_game()
+def start_callback(endless):
+    st.session_state["game"] = game_def.new_game(endless)
+
+
+def menu_callback():
+    del st.session_state["game"]
 
 
 def move_callback(direction):
@@ -64,13 +68,24 @@ def intro_screen():
             Explore the depths of an ancient dungeon in the first streamlit-based
             dungeon crawler game! Defeat fearsome monsters, collect treasure and
             find the ladder on every floor.
+
+            The **endless dungeon** is different every time and gets harder with every
+            floor. The **classic dungeon** has two handmade floors.
             """
         )
         st.button(
-            "Enter the dungeon",
+            "Enter the endless dungeon",
             key="start",
             type="primary",
             on_click=start_callback,
+            args=(True,),
+            use_container_width=True,
+        )
+        st.button(
+            "Classic dungeon",
+            key="start_classic",
+            on_click=start_callback,
+            args=(False,),
             use_container_width=True,
         )
         st.audio("audio/intro.mp3", format="audio/mpeg")
@@ -139,10 +154,17 @@ def end_screen(game):
         st.write("Thank you for playing. More content coming soon!")
     else:
         st.header("💀 You have been defeated")
-        st.write(f"A {game.killed_by} ended your journey.")
+        st.write(f"Your journey ended on floor {game.level_index + 1}. Killed by: {game.killed_by}.")
 
     st.markdown(game_def.render_summary(game), unsafe_allow_html=True)
-    st.button("Play again", key="restart", type="primary", on_click=start_callback)
+    st.button(
+        "Play again",
+        key="restart",
+        type="primary",
+        on_click=start_callback,
+        args=(game.endless,),
+    )
+    st.button("Main menu", key="menu", on_click=menu_callback)
 
     if game.status == "won":
         st.markdown(
