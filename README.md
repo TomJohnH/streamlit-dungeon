@@ -8,7 +8,22 @@ Streamlit recalculates whole app in response to user input. This feature can be 
 
 [dungeon.streamlit.app](https://dungeon.streamlit.app)
 
+## How to play
+
+Move with the arrow keys, WASD or the on-screen buttons. Walk into a monster to attack it, press Q to drink a potion, and find the ladder on every floor. Monsters only act when you do.
+
+Open the app with `?dev=1` in the address to get the developer options (god mode and fly mode).
+
+To add a level, put its csv file in the main folder, add its config to `level_config` in `game_config.py` and its name to `level_order`. Balance settings are in the same file.
+
 **Change log:**
+
+19.12.2026
+- turn-based combat: walk into monsters to attack them, monsters have health
+- potions, experience levels and multiple floors
+- camera follows the player, so the game is faster and no longer needs auto-scrolling
+- new start and end screens, status bar, message log, WASD and on-screen controls
+- developer options are hidden behind `?dev=1`
 
 11.05.2023
 - working on procedurally generated levels

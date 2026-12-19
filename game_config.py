@@ -24,12 +24,6 @@ def local_image(path):
 
 level_config = """
 {   
-    "players_stats": {
-        "file": "player.gif",
-        "hp": 20,
-        "gold": 0,
-        "alive": true
-    },
     "level1": {
         "level_csv": "level1.csv",
         "player_xy": {
@@ -41,9 +35,9 @@ level_config = """
             "y":4
         },
         "monsters": {
-            "monster1":{"x":42,"y":30,"file":"monster.gif","hp":10,"gold":0,"alive":true},
-            "monster2":{"x":24,"y":22,"file":"imp.gif","hp":5,"gold":0,"alive":true},
-            "monster3":{"x":40,"y":12,"file":"mimic.png","hp":5,"gold":0,"alive":true}
+            "monster1":{"x":42,"y":30,"type":"skeleton"},
+            "monster2":{"x":24,"y":22,"type":"imp"},
+            "monster3":{"x":40,"y":12,"type":"mimic"}
             },
         "boxes": {
             "box1":{"text":"BOX", "x":4, "y":17, "z":4},
@@ -66,12 +60,16 @@ level_config = """
         "bubbles": {
             "bubble1":{"text":"What?", "x":7, "y":5},
             "bubble2":{"text":"Strange", "x":16, "y":11},
-            "bubble3":{"text":"Monsters?", "x":13, "y":3},
+            "bubble3":{"text":"Monsters?", "x":14, "y":7},
             "bubble4":{"text":"box (ツ)", "x":10, "y":6}
         },
+        "potions": {
+            "potion1":{"x":28, "y":29},
+            "potion2":{"x":40, "y":28}
+        },
         "chests": {
-            "chest1":{"x":18, "y":6, "file":"chest_golden_open_full.png", "visible":true},
-            "chest2":{"x":20, "y":25, "file":"chest_golden_open_full.png", "visible":true}
+            "chest1":{"x":18, "y":6},
+            "chest2":{"x":20, "y":25}
         } 
     },
     "level2": {
@@ -85,11 +83,11 @@ level_config = """
             "y":5
         },
         "monsters": {
-            "monster1":{"x":4,"y":28,"file":"monster.gif","hp":10,"gold":0,"alive":true},
-            "monster2":{"x":17,"y":13,"file":"monster.gif","hp":5,"gold":0,"alive":true},
-            "monster3":{"x":17,"y":21,"file":"imp.gif","hp":5,"gold":0,"alive":true},
-            "monster4":{"x":24,"y":27,"file":"monster.gif","hp":5,"gold":0,"alive":true},
-            "monster5":{"x":10,"y":27,"file":"mimic.png","hp":5,"gold":0,"alive":true}
+            "monster1":{"x":4,"y":28,"type":"skeleton"},
+            "monster2":{"x":17,"y":13,"type":"skeleton"},
+            "monster3":{"x":17,"y":21,"type":"imp"},
+            "monster4":{"x":24,"y":27,"type":"skeleton"},
+            "monster5":{"x":10,"y":27,"type":"mimic"}
             },
         "boxes": {
             "box1":{"text":"BOX", "x":10, "y":6, "z":10}
@@ -106,20 +104,59 @@ level_config = """
             "bubble1":{"text":"What?", "x":7, "y":7},
             "bubble2":{"text":"Strange", "x":11, "y":11},
             "bubble3":{"text":"Monsters?", "x":13, "y":3},
-            "bubble4":{"text":"Meow!", "x":47, "y":12},
             "bubble5":{"text":"box (ツ)", "x":10, "y":6}
         },
+        "potions": {
+            "potion1":{"x":18, "y":3},
+            "potion2":{"x":10, "y":28},
+            "potion3":{"x":28, "y":19}
+        },
         "chests": {
-            "chest1":{"x":4, "y":14, "file":"chest_golden_open_full.png", "visible":true},
-            "chest2":{"x":4, "y":30, "file":"chest_golden_open_full.png", "visible":true},
-            "chest3":{"x":30, "y":5, "file":"chest_golden_open_full.png", "visible":true},
-            "chest4":{"x":30, "y":14, "file":"chest_golden_open_full.png", "visible":true},
-            "chest5":{"x":30, "y":30, "file":"chest_golden_open_full.png", "visible":true}
+            "chest1":{"x":4, "y":14},
+            "chest2":{"x":4, "y":30},
+            "chest3":{"x":30, "y":5},
+            "chest4":{"x":30, "y":14},
+            "chest5":{"x":30, "y":30}
         } 
 
     }
 }
 """
+
+# levels in the order they are played; add a name here (and its config above) to extend the game
+level_order = ["level1", "level2"]
+
+# ---------------- balance ----------------
+
+player_stats = {
+    "hp": 20,
+    "damage": (2, 5),  # min, max damage per hit
+    "potions": 0,
+}
+
+# bonuses for gaining an experience level; level n needs n * xp_per_level xp to advance
+xp_per_level = 10
+level_up_hp = 5
+level_up_damage = 1
+
+potion_heal = 10
+chest_gold = (5, 20)
+
+# chase: chance per turn to step towards the player (otherwise the monster wanders)
+monster_types = {
+    "skeleton": {"name": "Skeleton", "image": "other/monster.gif", "hp": 8, "damage": (1, 4), "xp": 5, "chase": 0.5},
+    "imp": {"name": "Imp", "image": "other/imp.gif", "hp": 4, "damage": (1, 3), "xp": 3, "chase": 0.8},
+    "mimic": {"name": "Mimic", "image": "other/mimic.png", "hp": 10, "damage": (2, 5), "xp": 8, "chase": 0.3},
+}
+
+# monsters further away than this (in tiles, on either axis) do not act
+monster_sight = 8
+
+# ---------------- camera ----------------
+
+# size of the visible part of the map in tiles; keep in sync with aspect-ratio in style.css
+view_width = 21
+view_height = 13
 
 # ---------------- tilset dictionary ----------------
 
@@ -182,3 +219,5 @@ tileset_movable = {
 }
 
 player_img = local_image("other/player.gif")
+chest_img = local_image("tileset/chest_golden_open_full.png")
+potion_img = local_image("tileset/flask_big_red.png")

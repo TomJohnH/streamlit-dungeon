@@ -1,459 +1,383 @@
-import game_config
-import streamlit as st
-from random import randrange
+"""Game rules and rendering. Nothing here depends on streamlit."""
+
+import csv
+import json
 import random
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import game_config
+
+DIRECTIONS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 
 
 # ------------------------------------------------------------
 #
-#                MOVEMENT FUNCTIONS
+#                        Game state
 #
 # ------------------------------------------------------------
 
 
-def character_can_move(level_matrix, tileset_movable, x, y):
-    """
-    This function checks if the move is "legal" for a character in a given level matrix.
+@dataclass
+class Player:
+    x: int = 0
+    y: int = 0
+    hp: int = game_config.player_stats["hp"]
+    max_hp: int = game_config.player_stats["hp"]
+    damage: tuple = game_config.player_stats["damage"]
+    potions: int = game_config.player_stats["potions"]
+    gold: int = 0
+    xp: int = 0
+    level: int = 1
 
-    Args:
-        level_matrix (numpy.ndarray): A 2D array representing the level grid.
-        tileset_movable (list): A dictionary of tileset names and booleans representing the movability of each tile type in the level.
-        x (int): The x-coordinate of the character's desired position.
-        y (int): The y-coordinate of the character's desired position.
-
-    Returns:
-        bool: True if the character can move to the desired position, False otherwise.
-    """
-
-    is_movable = tileset_movable[level_matrix[x - 1, y - 1]]
-    return is_movable or st.session_state["fly_mode"]
-
-
-def squared_distance(x1, y1, x2, y2):
-    """
-    Calculate the squared distance between two points.
-
-    Args:
-        x1: The x-coordinate of the first point.
-        y1: The y-coordinate of the first point.
-        x2: The x-coordinate of the second point.
-        y2: The y-coordinate of the second point.
-
-    Returns:
-        The squared distance between the two points.
-    """
-    return (x1 - x2) ** 2 + (y1 - y2) ** 2
-
-def distance_from_player(player, movable_object):
-    """
-    Calculate the squared distances between a player and a movable object
-    for current position and four possible moves (left, right, up, down).
-
-    Args:
-        player: The player object with x and y attributes.
-        movable_object: The movable object with x and y attributes.
-
-    Returns:
-        A tuple with the squared distances for current position, left, right, up, and down moves.
-    """
-    px, py = player.x, player.y
-    mx, my = movable_object.x, movable_object.y
-    
-    distance = squared_distance(px, py, mx, my)
-    distance_l = squared_distance(px + 1, py, mx, my)
-    distance_r = squared_distance(px - 1, py, mx, my)
-    distance_u = squared_distance(px, py + 1, mx, my)
-    distance_d = squared_distance(px, py - 1, mx, my)
-    
-    return distance, distance_l, distance_r, distance_u, distance_d
-
-# ------------------------------------------------------------
-#
-#                move to player modularization
-#
-# ------------------------------------------------------------
-
-def get_move_index(player, movable_object):
-    """
-    Get the index of the move with the shortest distance to the player.
-
-    Args:
-        player (object): The player object containing its x and y coordinates.
-        movable_object (object): The movable object containing its x and y coordinates.
-
-    Returns:
-        int: The index of the move with the shortest distance to the player.
-    """
-    distances = distance_from_player(player, movable_object)
-    return distances.index(min(distances))
+    @property
+    def xp_needed(self):
+        return self.level * game_config.xp_per_level
 
 
-def move_object(movable_object, direction, distance):
-    """
-    Move the object in the given direction by the given distance.
+@dataclass
+class Monster:
+    x: int
+    y: int
+    type: str
+    hp: int
 
-    Args:
-        movable_object (object): The object to be moved containing its x and y coordinates.
-        direction (str): The direction to move the object in ("left", "right", "up", or "down").
-        distance (int): The distance to move the object.
-    """
-    if direction == "left":
-        movable_object.x -= distance
-    elif direction == "right":
-        movable_object.x += distance
-    elif direction == "up":
-        movable_object.y -= distance
-    elif direction == "down":
-        movable_object.y += distance
+    @property
+    def stats(self):
+        return game_config.monster_types[self.type]
 
 
-def is_valid_move(movable_object, direction):
-    """
-    Check if a move in the given direction is valid for the movable_object.
+@dataclass
+class Game:
+    """A whole playthrough. Coordinates are 1-based, like in the level config."""
 
-    Args:
-        movable_object (object): The object to be moved containing its x and y coordinates.
-        direction (str): The direction to check the move in ("left", "right", "up", or "down").
+    player: Player = field(default_factory=Player)
+    status: str = "playing"  # "playing", "dead" or "won"
+    level_index: int = 0
+    tiles: list = field(default_factory=list)
+    monsters: list = field(default_factory=list)
+    chests: set = field(default_factory=set)
+    potions: set = field(default_factory=set)
+    log: list = field(default_factory=list)
+    bubble: str = ""
+    steps: int = 0
+    kills: int = 0
+    killed_by: str = ""
+    god_mode: bool = False
+    fly_mode: bool = False
 
-    Returns:
-        bool: True if the move is valid, False otherwise.
-    """
-    new_x = movable_object.x
-    new_y = movable_object.y
+    @property
+    def level_data(self):
+        return LEVELS[game_config.level_order[self.level_index]]
 
-    if direction == "left":
-        new_x -= 1
-    elif direction == "right":
-        new_x += 1
-    elif direction == "up":
-        new_y -= 1
-    elif direction == "down":
-        new_y += 1
-
-    return character_can_move(st.session_state["level"], game_config.tileset_movable, new_y, new_x)
-
-
-def move_to_player(player, movable_object):
-    """
-    Move the movable_object towards the player or perform a random move based on a random probability.
-
-    Args:
-        player (object): The player object containing its x and y coordinates.
-        movable_object (object): The movable object containing its x and y coordinates.
-    """
-    selected_move_index = get_move_index(player, movable_object)
-    directions = {1: "left", 2: "right", 3: "up", 4: "down"}
-
-    if randrange(10) < 5:
-        direction = directions.get(selected_move_index)
-
-        if direction and is_valid_move(movable_object, direction):
-            move_object(movable_object, direction, 1)
-    else:
-        random_move(movable_object)
-
-def move_to_player_optimized(player, movable_object):
-    """
-    Optimized version of move_to_player function with reduced calculations
-    and better path finding.
-    
-    Args:
-        player (object): The player object containing its x and y coordinates.
-        movable_object (object): The movable object containing its x and y coordinates.
-    """
-    # Only process movement if monster is close enough to player (within 8 tiles)
-    dx = abs(player.x - movable_object.x)
-    dy = abs(player.y - movable_object.y)
-    
-    # Skip movement if monster is too far (optimization)
-    if dx > 8 or dy > 8:
-        return
-        
-    # Only perform pathfinding 50% of the time to reduce calculations
-    if randrange(10) < 5:
-        # Determine best move direction (simplified pathfinding)
-        move_x = 0
-        move_y = 0
-        
-        if player.x < movable_object.x:
-            move_x = -1
-        elif player.x > movable_object.x:
-            move_x = 1
-            
-        if player.y < movable_object.y:
-            move_y = -1
-        elif player.y > movable_object.y:
-            move_y = 1
-        
-        # Prioritize x or y movement randomly to make movement less predictable
-        if random.random() < 0.5 and move_x != 0:
-            # Try horizontal movement first
-            new_x = movable_object.x + move_x
-            if character_can_move(st.session_state["level"], game_config.tileset_movable, 
-                                 movable_object.y, new_x):
-                movable_object.x = new_x
-                return
-                
-        if move_y != 0:
-            # Try vertical movement
-            new_y = movable_object.y + move_y
-            if character_can_move(st.session_state["level"], game_config.tileset_movable, 
-                                 new_y, movable_object.x):
-                movable_object.y = new_y
-                return
-                
-        # If priority direction failed, try the other direction
-        if move_x != 0:
-            new_x = movable_object.x + move_x
-            if character_can_move(st.session_state["level"], game_config.tileset_movable, 
-                                 movable_object.y, new_x):
-                movable_object.x = new_x
-    else:
-        # Occasionally make random moves (reduced frequency for performance)
-        random_move(movable_object)
+    def say(self, message):
+        self.log.append(message)
 
 
-
-def random_move(movable_object):
-    """
-    Move the movable_object in a random direction.
-
-    Args:
-        movable_object (object): The movable object containing its x and y coordinates.
-    """
-
-    def random_direction():
-        return ["right", "left", "down", "up"][randrange(4)]
-
-    direction = random_direction()
-    directions = {
-        "right": (movable_object.y, movable_object.x + 1),
-        "left": (movable_object.y, movable_object.x - 1),
-        "down": (movable_object.y + 1, movable_object.x),
-        "up": (movable_object.y - 1, movable_object.x),
-    }
-
-    new_y, new_x = directions[direction]
-
-    if character_can_move(st.session_state["level"], game_config.tileset_movable, new_y, new_x):
-        movable_object.y, movable_object.x = new_y, new_x
-
-# ------------------------------------------------------------
-#
-#                INTERACTION FUNCTIONS
-#
-# ------------------------------------------------------------
+LEVELS = json.loads(game_config.level_config)
 
 
-def encounter(player, enemy):
-
-    # if you encounter an enemy and enemy is alive
-    # you will lose health but enemy will die
-    # player = st.session_state["player"]
-
-    if player.x == enemy.x and player.y == enemy.y and enemy.alive == True:
-        damage = randrange(30)
-        st.session_state["bubble_text"] = create_text_bubble_html(
-            "OMG -" + str(damage) + "hp",
-            player.x,
-            player.y - 1,
-        )
-        player.hp = player.hp - damage
-        enemy.alive = False
-        if player.hp <= 0:
-            player.alive = False
+def new_game():
+    game = Game()
+    load_level(game, 0)
+    game.say("You enter the dungeon. Find the ladder down.")
+    return game
 
 
-def treasures(player, treasure):
-
-    # if you encounter treasure you will get gold
-
-    if player.x == treasure.x and player.y == treasure.y and treasure.visible:
-        gold = randrange(20)
-        st.session_state["bubble_text"] = create_text_bubble_html(
-            "yeah! +" + str(gold) + " g",
-            player.x,
-            player.y - 1,
-        )
-        treasure.visible = False
-        player.gold = player.gold + gold
-
-
-# ------------------------------------------------------------
-#
-#                RENDERING FUNCTIONS
-#
-# ------------------------------------------------------------
-
-def level_renderer(df, game_objects):
-    """
-    The heart of graphical engine, More optimized version.
-
-    Generates the HTML for rendering a game level based on a dataframe and game objects.
-
-    :param df: A dataframe representing the game level grid, with each cell containing an index for the tileset.
-    :param game_objects: A string containing the HTML for game objects to be added to the level.
-    :return: A string with the generated HTML for the game level.
-    """
-    def generate_tile_html(tile, col, row):
-        return f'<img src="{game_config.tileset[tile]}" style="grid-column-start: {col}; grid-row-start: {row};">'
-
-    level_rows = [
-        "".join(generate_tile_html(tile, j + 1, i + 1) for j, tile in enumerate(row))
-        for i, row in enumerate(df)
+def load_level(game, level_index):
+    """Put the player at the start of a level and fill it with monsters and items."""
+    game.level_index = level_index
+    data = game.level_data
+    with open(Path(__file__).parent / data["level_csv"], newline="") as f:
+        game.tiles = list(csv.reader(f))
+    game.player.x, game.player.y = data["player_xy"]["x"], data["player_xy"]["y"]
+    game.monsters = [
+        Monster(m["x"], m["y"], m["type"], game_config.monster_types[m["type"]]["hp"])
+        for m in data["monsters"].values()
     ]
-    level_html = f'<div class="container"><div class="gamegrid">{" ".join(level_rows)}{game_objects}</div></div>'
-    return level_html
+    game.chests = {(c["x"], c["y"]) for c in data["chests"].values()}
+    game.potions = {(p["x"], p["y"]) for p in data["potions"].values()}
 
-def level_renderer_optimized(df, game_objects):
+
+# ------------------------------------------------------------
+#
+#                        Turns
+#
+# ------------------------------------------------------------
+
+
+def in_map(game, x, y):
+    return 1 <= y <= len(game.tiles) and 1 <= x <= len(game.tiles[y - 1])
+
+
+def is_walkable(game, x, y):
+    return in_map(game, x, y) and game_config.tileset_movable[game.tiles[y - 1][x - 1]]
+
+
+def monster_at(game, x, y):
+    return next((m for m in game.monsters if (m.x, m.y) == (x, y)), None)
+
+
+def move_player(game, direction):
     """
-    Optimized version of the level renderer function.
-    Uses string concatenation instead of creating lists and joining them later.
-    
-    :param df: A dataframe representing the game level grid
-    :param game_objects: A string containing the HTML for game objects
-    :return: A string with the generated HTML for the game level
+    Play one turn: attack the monster in the given direction, or step there.
+    Walking into a wall does not use up the turn.
     """
-    html_parts = ['<div class="container"><div class="gamegrid">']
-    
-    # Pre-fetch tileset for faster lookups
-    tileset = game_config.tileset
-    
-    # Process all rows in one go
-    for i, row in enumerate(df):
-        for j, tile in enumerate(row):
-            html_parts.append(
-                f'<img src="{tileset[tile]}" style="grid-column-start: {j+1}; grid-row-start: {i+1};">'
-            )
-    
-    # Add game objects and close tags
-    html_parts.append(game_objects)
-    html_parts.append('</div></div>')
-    
-    return ''.join(html_parts)
+    if game.status != "playing":
+        return
 
-def tile_html(src, x, y, z):
+    player = game.player
+    dx, dy = DIRECTIONS[direction]
+    x, y = player.x + dx, player.y + dy
+    monster = monster_at(game, x, y)
 
-    # this little function provides html for additional layers
+    if monster:
+        game.bubble = ""
+        attack_monster(game, monster)
+    elif is_walkable(game, x, y) or (game.fly_mode and in_map(game, x, y)):
+        game.bubble = ""
+        player.x, player.y = x, y
+        game.steps += 1
+        if enter_tile(game):
+            return  # changed level or finished the game
+    else:
+        return
 
-    return f"""<img src="{src}" style="grid-column-start: {x}; grid-row-start: {y}; grid-column-end:{z}">"""
+    monsters_turn(game)
 
 
-def additional_layers_html(level_name, layer_name, coordinates="xy"):
-    """
-    Generate HTML for additional layer elements such as torches, boxes, and voids.
+def drink_potion(game):
+    """Heal the player. Uses up a turn, so it is risky next to a monster."""
+    player = game.player
+    if game.status != "playing":
+        return
+    if player.potions == 0:
+        game.say("You have no potions left.")
+        return
+    if player.hp >= player.max_hp:
+        game.say("You are already at full health.")
+        return
 
-    Args:
-        level_name (str): The name of the level for which the additional layers are to be generated.
-        layer_name (str): The name of the layer within the level for which the additional layers are to be generated.
-        coordinates (str, optional): The coordinate system to be used. Default is 'xy', which sets z = x.
-                                      If set to 'xyz', the z-coordinate from the layer data will be used.
+    healed = min(game_config.potion_heal, player.max_hp - player.hp)
+    player.potions -= 1
+    player.hp += healed
+    game.bubble = f"+{healed} hp"
+    game.say(f"You drink a potion and recover {healed} HP.")
+    monsters_turn(game)
 
-    Returns:
-        str: The generated HTML string for the specified additional layer elements.
-    """
-    name = ""
 
-    for layer_item in st.session_state.level_data[level_name][layer_name]:
-        temp = st.session_state.level_data[level_name][layer_name][layer_item]
+def attack_monster(game, monster):
+    damage = random.randint(*game.player.damage)
+    monster.hp -= damage
+    name = monster.stats["name"]
+    if monster.hp > 0:
+        game.say(f"You hit the {name} for {damage}.")
+        return
 
-        # Set z-coordinate based on input
-        z = temp["z"] if coordinates == "xyz" else temp["x"]
+    game.monsters.remove(monster)
+    game.kills += 1
+    game.say(f"You defeat the {name}! +{monster.stats['xp']} XP")
+    gain_xp(game, monster.stats["xp"])
 
-        name += tile_html(
-            src=game_config.tileset[temp["text"]],
-            x=temp["x"],
-            y=temp["y"],
-            z=z,
+
+def gain_xp(game, xp):
+    player = game.player
+    player.xp += xp
+    while player.xp >= player.xp_needed:
+        player.xp -= player.xp_needed
+        player.level += 1
+        player.max_hp += game_config.level_up_hp
+        player.hp += game_config.level_up_hp
+        player.damage = tuple(d + game_config.level_up_damage for d in player.damage)
+        game.bubble = "Level up!"
+        game.say(f"Level up! You are now level {player.level}: more health, stronger hits.")
+
+
+def enter_tile(game):
+    """Pick up items and use exits. Returns True if the level or the game has ended."""
+    player, data = game.player, game.level_data
+    position = (player.x, player.y)
+
+    for bubble in data["bubbles"].values():
+        if (bubble["x"], bubble["y"]) == position:
+            game.bubble = bubble["text"]
+
+    if position in game.chests:
+        game.chests.remove(position)
+        gold = random.randint(*game_config.chest_gold)
+        player.gold += gold
+        game.bubble = f"+{gold} gold"
+        game.say(f"You open a chest and find {gold} gold.")
+
+    if position in game.potions:
+        game.potions.remove(position)
+        player.potions += 1
+        game.bubble = "A potion!"
+        game.say("You pick up a health potion.")
+
+    if position == (data["exit"]["x"], data["exit"]["y"]):
+        if game.level_index + 1 < len(game_config.level_order):
+            load_level(game, game.level_index + 1)
+            game.say(f"You climb down to floor {game.level_index + 1}.")
+        else:
+            game.status = "won"
+        return True
+    return False
+
+
+def monsters_turn(game):
+    """Every monster near the player attacks if it is next to them, otherwise it moves."""
+    player = game.player
+    for monster in game.monsters:
+        dx, dy = player.x - monster.x, player.y - monster.y
+        if max(abs(dx), abs(dy)) > game_config.monster_sight:
+            continue
+        if abs(dx) + abs(dy) == 1:
+            attack_player(game, monster)
+            if game.status == "dead":
+                return
+        else:
+            move_monster(game, monster, dx, dy)
+
+
+def attack_player(game, monster):
+    name = monster.stats["name"]
+    if game.god_mode:
+        game.say(f"The {name} cannot hurt you.")
+        return
+    damage = random.randint(*monster.stats["damage"])
+    game.player.hp = max(0, game.player.hp - damage)
+    game.say(f"The {name} hits you for {damage}.")
+    if game.player.hp == 0:
+        game.status = "dead"
+        game.killed_by = name
+
+
+def move_monster(game, monster, dx, dy):
+    """Step towards the player (dx, dy away), or in a random direction."""
+    steps = list(DIRECTIONS.values())
+    random.shuffle(steps)
+    if random.random() < monster.stats["chase"]:
+        # only steps that bring the monster closer
+        steps = [(sx, sy) for sx, sy in steps if sx * dx + sy * dy > 0]
+    else:
+        steps = steps[:1]
+
+    for sx, sy in steps:
+        x, y = monster.x + sx, monster.y + sy
+        occupied = (x, y) == (game.player.x, game.player.y) or monster_at(game, x, y)
+        if is_walkable(game, x, y) and not occupied:
+            monster.x, monster.y = x, y
+            return
+
+
+# ------------------------------------------------------------
+#
+#                        Rendering
+#
+# ------------------------------------------------------------
+
+
+def camera_origin(position, view_size, map_size):
+    """First visible column (or row): centered on the player, but kept inside the map."""
+    return max(1, min(position - view_size // 2, map_size - view_size + 1))
+
+
+def render_view(game):
+    """Return the HTML for the part of the level around the player."""
+    width, height = game_config.view_width, game_config.view_height
+    player, data, tileset = game.player, game.level_data, game_config.tileset
+    left = camera_origin(player.x, width, len(game.tiles[0]))
+    top = camera_origin(player.y, height, len(game.tiles))
+
+    def visible(x, y):
+        # sprites can be up to two tiles big, so include a margin left of and below the view
+        return left - 2 <= x < left + width and top <= y < top + height + 2
+
+    def position(x, y, span=1):
+        # sprites stand on the bottom edge of their tile and may stick out above it
+        return (
+            f"left:{(x - left) * 100 / width:.3f}%;"
+            f"bottom:{(top + height - 1 - y) * 100 / height:.3f}%;"
+            f"width:{span * 100 / width:.3f}%"
         )
 
-    return name
+    def sprite(src, x, y, span=1, css_class="sprite"):
+        return f'<img class="{css_class}" alt="" src="{src}" style="{position(x, y, span)}">'
 
-# ------------------------------------------------------------
-#
-#                game objects functions
-#
-# ------------------------------------------------------------
+    html = ['<div class="view">']
 
+    for y in range(top, min(top + height, len(game.tiles) + 1)):
+        for x in range(left, min(left + width, len(game.tiles[0]) + 1)):
+            tile = game.tiles[y - 1][x - 1]
+            if tile != "E":
+                html.append(sprite(tileset[tile], x, y))
 
-def generate_monsters_html(monsters_list):
-    """Generates HTML for monsters.
+    for x, y in sorted(game.chests):
+        if visible(x, y):
+            html.append(sprite(game_config.chest_img, x, y))
+    for x, y in sorted(game.potions):
+        if visible(x, y):
+            html.append(sprite(game_config.potion_img, x, y, css_class="sprite potion"))
 
-    Args:
-        monsters_state (list): A list of monster objects from the session state
+    for layer in ("boxes", "voids", "torches"):
+        for item in data[layer].values():
+            if visible(item["x"], item["y"]):
+                span = max(1, item.get("z", item["x"]) - item["x"])
+                html.append(sprite(tileset[item["text"]], item["x"], item["y"], span))
 
-    Returns:
-        str: The generated HTML string.
-    """
+    for monster in game.monsters:
+        if visible(monster.x, monster.y):
+            image = game_config.local_image(monster.stats["image"])
+            html.append(sprite(image, monster.x, monster.y))
+            if monster.hp < monster.stats["hp"]:
+                health = monster.hp * 100 / monster.stats["hp"]
+                html.append(
+                    f'<div class="monster-hp" style="{position(monster.x, monster.y)}">'
+                    f'<div style="width:{health:.0f}%"></div></div>'
+                )
 
-    # Initialize an empty string for HTML content
-    html_content = ""
+    html.append(sprite(game_config.player_img, player.x, player.y))
 
-    # Iterate through the list of monsters and append their HTML content if they are alive
-    for monster in monsters_list:
-        if monster.alive:
-            html_content += monster.html
-            
-    return html_content
+    if game.bubble:
+        # a 5 tiles wide box above the player (below, when too close to the top)
+        x = max(left, min(player.x - 2, left + width - 5))
+        y = player.y - 2 if player.y - top >= 3 else player.y + 2
+        html.append(
+            f'<div class="bubble" style="{position(x, y, 5)}"><span>{game.bubble}</span></div>'
+        )
 
-
-def generate_chests_html(chests_list):
-
-    html_content = ""
-
-    for chest in chests_list:
-        if chest.visible:
-            html_content += chest.html
-
-    return html_content
-
-
-# ------------------------------------------------------------
-#
-#                visual gimmicks
-#
-# ------------------------------------------------------------
-
-def create_text_bubble_html(text, x, y):
-    """Create an HTML text bubble with the given text and position.
-
-    Args:
-        text: A string representing the text to be displayed in the bubble.
-        x: An integer representing the starting x position of the bubble.
-        y: An integer representing the starting y position of the bubble.
-
-    Returns:
-        A string containing the HTML code for the text bubble.
-    """
-    return f"""
-        <div class="container_text" style="position: relative; 
-        grid-column-start: {x}; grid-row-start: {y}; grid-column-end: {x+4};">
-            <img src="{game_config.local_image('other/message.png')}">
-            <div style="position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); font-size:0.875rem;">{text}</div>
-        </div>
-    """
+    html.append("</div>")
+    return "".join(html)
 
 
-def get_text_boxes(player_x, player_y, level_name):
-    """Get the text bubble at the player's current position in the given level.
+def render_hud(game):
+    player = game.player
+    health = player.hp * 100 / player.max_hp
+    return (
+        '<div class="hud">'
+        f'<div class="hp-bar"><div style="width:{health:.0f}%"></div>'
+        f"<span>❤️ {player.hp}/{player.max_hp}</span></div>"
+        f"<span>💰 {player.gold}</span>"
+        f"<span>🧪 {player.potions}</span>"
+        f"<span>⭐ Lvl {player.level} ({player.xp}/{player.xp_needed} XP)</span>"
+        f"<span>Floor {game.level_index + 1}/{len(game_config.level_order)}</span>"
+        "</div>"
+    )
 
-    Args:
-        player_x: An integer representing the x position of the player.
-        player_y: An integer representing the y position of the player.
-        level_name: A string representing the name of the level.
 
-    Returns:
-        A string containing the HTML code for the text bubble at the player's position.
-    """
-    result = ""
-    level_data = st.session_state.level_data.get(level_name, {})
-    bubble_data = level_data.get("bubbles", {})
-    for bubble_name, data in bubble_data.items():
-        if data.get("x") == player_x and data.get("y") == player_y:
-            result = create_text_bubble_html(data.get("text"), player_x, player_y - 1)
+def render_log(game, lines=3):
+    messages = "".join(f"<div>{message}</div>" for message in game.log[-lines:])
+    return f'<div class="log">{messages}</div>'
 
-    if st.session_state.bubble_text:
-        result = st.session_state.bubble_text
-        st.session_state.bubble_text = ""
 
-    return result
+def render_summary(game):
+    stats = {
+        "Floor": f"{game.level_index + 1}/{len(game_config.level_order)}",
+        "Level": game.player.level,
+        "Kills": game.kills,
+        "Gold": game.player.gold,
+        "Steps": game.steps,
+    }
+    cells = "".join(f"<div><b>{value}</b>{name}</div>" for name, value in stats.items())
+    return f'<div class="summary">{cells}</div>'

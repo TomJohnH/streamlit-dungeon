@@ -1,235 +1,189 @@
-.stApp {
-    background: #0e1117;
-}
-
-div.stTabs button {
-    background: #0e1117;
-}
-
+.stApp,
 .stApp header {
     background: #0e1117;
 }
 
-/* ---------- Audio ---------- */
-
-audio {
-    max-height: 20px;
-    margin-top: 10px;
+.stMainBlockContainer {
+    padding-top: 3rem;
+    padding-bottom: 1rem;
 }
 
-audio::-webkit-media-controls-panel,
-audio::-webkit-media-controls-enclosure {
-    background-color: #616161;
-}
-
-div[data-testid="stVerticalBlock"] {
-    gap: 0px;
-}
-
-/* ---------- Main page hacks ---------- */
-
-section[tabindex="0"] {
-    /* no scroll */
-    overflow: hidden;
-    scroll-padding: 20%;
-    scroll-behavior: smooth;
-    /* scroll-margin: 60px; */
-
-}
-
-section[tabindex=0] div.stButton {
-    left: -999em;
-    position: absolute;
-    /* yeah...this is a very hacky way to send buttons probably to mars */
-}
-
+h2,
 h3 {
-    color: #756760;
-    margin-bottom: 1rem;
+    color: #a8968c;
 }
 
+/* ---------- Map ---------- */
 
-
-
-
-
-.appview-container .main .block-container {
-    padding-top: 2.875rem;
-    padding-bottom: 0px
-}
-
-.gamegrid {
-    align-items: flex-end;
-    display: grid;
-    grid-template-columns: repeat(50, 16px);
-    grid-template-rows: repeat(40, 16px);
-    grid-gap: 0px;
-    /* position: absolute; */
-}
-
-img {
-    /* object-fit: cover; */
-    width: 100%;
-    /* height: 100%; */
-}
-
-.player {
-    z-index: 99999;
-
-    /* transform: scale(0.8) */
-}
-
-
-
-.console-container {
-
-    border-radius: 5px;
-    border: 2px dotted #2a514d;
-    border-top: 3px solid #1e3937;
-
-    color: grey;
-    font-size: 0.8rem;
-    font-family: Arial, Helvetica, sans-serif;
-
-    padding: 10px;
+.view {
+    /* 21 x 13 tiles, see view_width and view_height in game_config.py */
+    aspect-ratio: 21 / 13;
+    max-width: 672px;
+    margin: 0 auto;
     position: relative;
-    width: 5rem;
-    /* background-color: darkgrey; */
-    /* margin-bottom: 10px; */
-
+    overflow: hidden;
+    user-select: none;
 }
 
-.container_text {
-    animation: fadeIn 2s;
-    filter: drop-shadow(2px 0 0 white) drop-shadow(0 2px 0 white) drop-shadow(-2px 0 0 white) drop-shadow(0 -2px 0 white);
+.view .sprite {
+    position: absolute;
+    height: auto;
+    max-width: none;
+    border-radius: 0;
+    image-rendering: pixelated;
+}
+
+.view .potion {
+    /* the flask is smaller than a tile */
+    transform: scale(0.6);
+}
+
+.monster-hp {
+    position: absolute;
+    height: 3px;
+    background: #3a1418;
+}
+
+.monster-hp div {
+    height: 100%;
+    background: #ff4b4b;
+}
+
+.bubble {
+    position: absolute;
+    text-align: center;
+    animation: fadeIn 0.4s;
+}
+
+.bubble span {
+    display: inline-block;
+    padding: 0 0.5rem;
+    background: #000;
+    border: 2px solid #fff;
+    border-radius: 8px;
+    color: #fff;
+    font-size: 0.8rem;
+    white-space: nowrap;
 }
 
 @keyframes fadeIn {
-    0% {
+    from {
         opacity: 0;
     }
-
-    100% {
-        opacity: 1;
-    }
 }
 
-.bpad {
+/* ---------- Status bar and log ---------- */
 
-    background-color: #0e1117;
-
-    border-top: 2px solid;
-    border-image: linear-gradient(to right, #26282e 5%, #26282e 5%, #ff4b4b 5%, #ff4b4b 95%, #ff4b4b 95%, #26282e 95%, #26282e 100%) 4;
-
+.hud,
+.log,
+.summary {
+    max-width: 672px;
+    margin: 0 auto;
     color: #ccc;
     font-family: monospace;
+}
 
-    bottom: 0;
-    left: 0;
-    right: 0;
-    margin-left: 1%;
-    margin-right: 1%;
-    max-height: 200px;
+.hud {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    font-size: 0.875rem;
+}
 
-    /* width: 100%; */
-    overflow: auto;
-    padding-left: 10px;
-    position: fixed;
+.hp-bar {
+    position: relative;
+    flex: 0 0 9rem;
+    height: 1.5rem;
+    background: #3a1418;
+    border-radius: 4px;
+    overflow: hidden;
+}
 
+.hp-bar div {
+    height: 100%;
+    background: #a32a32;
+    transition: width 0.2s;
+}
+
+.hp-bar span {
+    position: absolute;
+    inset: 0;
+    line-height: 1.5rem;
     text-align: center;
+    color: #fff;
 }
 
-
-.bbutton-left {
-    position: -webkit-sticky;
-    padding-left: 10px;
-    position: fixed;
-    bottom: 8rem;
-    left: 0;
-    right: 0;
-    width: 50%;
-    margin-right: auto;
-    opacity: 0.5;
-
+.log {
+    /* fixed height for 3 lines, so the buttons below do not jump */
+    height: 4rem;
+    line-height: 1.33rem;
+    font-size: 0.8rem;
+    overflow: hidden;
+    color: #85858c;
 }
 
-.bbutton-right {
-    position: -webkit-sticky;
-    padding-left: 10px;
-    position: fixed;
-    bottom: 8rem;
-    left: 0;
-    right: 0;
-    width: 50%;
-    margin-left: auto;
-    opacity: 0.5;
-
+.log div:last-child {
+    color: #eee;
 }
 
-.bbutton-up {
-    position: -webkit-sticky;
-    padding-left: 10px;
-    position: fixed;
-    bottom: 5rem;
-    left: 0;
-    right: 0;
-    width: 50%;
-    margin-right: auto;
-    opacity: 0.5;
+/* ---------- Buttons ---------- */
 
+.st-key-dpad {
+    display: grid;
+    grid-template-areas:
+        ". up ."
+        "left potion right"
+        ". down .";
+    grid-template-columns: repeat(3, 3.5rem);
+    justify-content: center;
+    gap: 0.25rem;
 }
 
-.bbutton-down {
-    position: -webkit-sticky;
-    padding-left: 10px;
-    position: fixed;
-    bottom: 5rem;
-    left: 0;
-    right: 0;
-    width: 50%;
-    margin-left: auto;
-    opacity: 0.5;
+.st-key-up { grid-area: up; }
+.st-key-left { grid-area: left; }
+.st-key-potion { grid-area: potion; }
+.st-key-right { grid-area: right; }
+.st-key-down { grid-area: down; }
 
+.st-key-dpad .stElementContainer,
+.st-key-dpad .stButton,
+.st-key-dpad button {
+    width: 100% !important;
 }
 
-@media all and (min-width: 600px) {
+.st-key-dpad button {
+    /* no zoom on double tap */
+    touch-action: manipulation;
+}
 
-    .bbutton-left,
-    .bbutton-right,
-    .bbutton-up,
-    .bbutton-down {
-        display: none;
-        z-index: 99998;
+/* ---------- End screen ---------- */
 
-    }
+.summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 2rem;
+    margin: 1rem 0;
+}
+
+.summary b {
+    display: block;
+    font-size: 1.5rem;
+    color: #fff;
 }
 
 .coffee {
-    padding-left: 10px;
-    position: fixed;
-
-    bottom: 0;
-    left: 0;
-    right: 0;
-    margin-left: 1%;
-    margin-right: 1%;
-
-    /* max-height: 46px; */
-    /* background-color: #0e1117; */
-    color: #ccc;
-    /* width: 100%; */
-    overflow: auto;
-    font-family: monospace;
-    text-align: center;
-    justify-content: center;
-    display: flex;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.4rem 0.8rem;
+    border: 2px solid #21212f;
+    border-radius: 10px;
+    color: grey !important;
+    text-decoration: none;
 }
 
-div.stTabs>div>div:nth-of-type(3) {
-    overflow-x: hidden;
-    height: 80vh;
-}
-
-div.stTabs>div>div:nth-of-type(3) p {
-    padding-right: 10px;
+.coffee img {
+    width: 20px;
 }
