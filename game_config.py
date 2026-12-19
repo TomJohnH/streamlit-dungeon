@@ -37,7 +37,10 @@ level_config = """
         "monsters": {
             "monster1":{"x":42,"y":30,"type":"skeleton"},
             "monster2":{"x":24,"y":22,"type":"imp"},
-            "monster3":{"x":40,"y":12,"type":"mimic"}
+            "monster3":{"x":40,"y":12,"type":"mimic"},
+            "monster4":{"x":6,"y":15,"type":"imp"},
+            "monster5":{"x":26,"y":34,"type":"skeleton"},
+            "monster6":{"x":41,"y":20,"type":"skeleton"}
             },
         "boxes": {
             "box1":{"text":"BOX", "x":4, "y":17, "z":4},
@@ -69,8 +72,9 @@ level_config = """
         },
         "chests": {
             "chest1":{"x":18, "y":6},
-            "chest2":{"x":20, "y":25}
-        } 
+            "chest2":{"x":20, "y":25, "weapon":"short_sword"}
+        },
+        "merchant": {"x":45, "y":30, "stock":["potion", "steel_sword"]}
     },
     "level2": {
         "level_csv": "level2.csv",
@@ -87,7 +91,12 @@ level_config = """
             "monster2":{"x":17,"y":13,"type":"skeleton"},
             "monster3":{"x":17,"y":21,"type":"imp"},
             "monster4":{"x":24,"y":27,"type":"skeleton"},
-            "monster5":{"x":10,"y":27,"type":"mimic"}
+            "monster5":{"x":10,"y":27,"type":"mimic"},
+            "monster6":{"x":24,"y":7,"type":"ogre"},
+            "monster7":{"x":13,"y":22,"type":"imp"},
+            "monster8":{"x":30,"y":28,"type":"skeleton"},
+            "monster9":{"x":30,"y":11,"type":"ogre"},
+            "monster10":{"x":20,"y":31,"type":"skeleton"}
             },
         "boxes": {
             "box1":{"text":"BOX", "x":10, "y":6, "z":10}
@@ -117,8 +126,8 @@ level_config = """
             "chest3":{"x":30, "y":5},
             "chest4":{"x":30, "y":14},
             "chest5":{"x":30, "y":30}
-        } 
-
+        },
+        "merchant": {"x":20, "y":19, "stock":["potion", "steel_sword", "war_hammer"]}
     }
 }
 """
@@ -130,9 +139,19 @@ level_order = ["level1", "level2"]
 
 player_stats = {
     "hp": 20,
-    "damage": (2, 5),  # min, max damage per hit
+    "weapon": "dagger",
     "potions": 0,
 }
+
+# damage: min, max per hit. Weapons without a price cannot be sold by a merchant
+weapons = {
+    "dagger": {"name": "Dagger", "image": "tileset/weapon_dagger_steel.png", "damage": (2, 5)},
+    "short_sword": {"name": "Short sword", "image": "tileset/weapon_sword_small.png", "damage": (3, 6)},
+    "steel_sword": {"name": "Steel sword", "image": "tileset/weapon_sword_steel.png", "damage": (4, 8), "price": 35},
+    "war_hammer": {"name": "War hammer", "image": "tileset/weapon_hammer.png", "damage": (6, 10), "price": 70},
+}
+
+potion_price = 12
 
 # bonuses for gaining an experience level; level n needs n * xp_per_level xp to advance
 xp_per_level = 10
@@ -142,15 +161,22 @@ level_up_damage = 1
 potion_heal = 10
 chest_gold = (5, 20)
 
-# chase: chance per turn to step towards the player (otherwise the monster wanders)
+# chase: chance to step towards the player when they can be seen (otherwise the monster wanders)
+# speed: actions per turn; 2 moves two tiles, 0.5 acts every other turn (never more than one attack per turn)
+# gold: min, max dropped when defeated
+# optional - size: sprite width in tiles, disguise: looks like a chest until touched
 monster_types = {
-    "skeleton": {"name": "Skeleton", "image": "other/monster.gif", "hp": 8, "damage": (1, 4), "xp": 5, "chase": 0.5},
-    "imp": {"name": "Imp", "image": "other/imp.gif", "hp": 4, "damage": (1, 3), "xp": 3, "chase": 0.8},
-    "mimic": {"name": "Mimic", "image": "other/mimic.png", "hp": 10, "damage": (2, 5), "xp": 8, "chase": 0.3},
+    "skeleton": {"name": "Skeleton", "image": "other/monster.gif", "hp": 8, "damage": (2, 5), "xp": 5, "gold": (2, 6), "chase": 0.6, "speed": 1},
+    "imp": {"name": "Imp", "image": "other/imp.gif", "hp": 4, "damage": (1, 3), "xp": 3, "gold": (1, 4), "chase": 0.8, "speed": 2},
+    "mimic": {"name": "Mimic", "image": "other/mimic.png", "hp": 10, "damage": (2, 5), "xp": 8, "gold": (10, 20), "chase": 0.3, "speed": 1, "disguise": True},
+    "ogre": {"name": "Ogre", "image": "tileset/monster_ogre.png", "hp": 20, "damage": (4, 8), "xp": 15, "gold": (15, 25), "chase": 0.9, "speed": 0.5, "size": 2},
 }
 
 # monsters further away than this (in tiles, on either axis) do not act
 monster_sight = 8
+
+# fog of war: how far the player (and the monsters chasing them) can see, in tiles
+view_radius = 7
 
 # ---------------- camera ----------------
 
@@ -220,4 +246,5 @@ tileset_movable = {
 
 player_img = local_image("other/player.gif")
 chest_img = local_image("tileset/chest_golden_open_full.png")
+merchant_img = local_image("tileset/npc_merchant.png")
 potion_img = local_image("tileset/flask_big_red.png")

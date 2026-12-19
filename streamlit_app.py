@@ -38,6 +38,14 @@ def potion_callback():
     game_def.drink_potion(st.session_state["game"])
 
 
+def buy_callback(item):
+    game_def.buy(st.session_state["game"], item)
+
+
+def leave_shop_callback():
+    game_def.leave_shop(st.session_state["game"])
+
+
 # ------------------------------------------------------------
 #
 #                        Screens
@@ -72,6 +80,7 @@ def intro_screen():
         """
         - **Move:** arrow keys, WASD or the on-screen buttons
         - **Attack:** walk into a monster
+        - **Trade:** walk into the merchant to spend your gold on potions and weapons
         - **Drink a potion:** Q or the 🧪 button. It takes a turn, so watch who is next to you
         - Monsters only act when you do, so take your time
         """
@@ -87,6 +96,13 @@ def play_screen(game):
     st.markdown(game_def.render_view(game), unsafe_allow_html=True)
     st.markdown(game_def.render_log(game), unsafe_allow_html=True)
 
+    if game.shop_open:
+        shop(game)
+    else:
+        controls()
+
+
+def controls():
     # the keys become css classes (st-key-...) used by style.css and game_js.py
     with st.container(key="dpad"):
         st.button("▲", key="up", on_click=move_callback, args=("up",))
@@ -94,6 +110,27 @@ def play_screen(game):
         st.button("🧪", key="potion", on_click=potion_callback)
         st.button("▶", key="right", on_click=move_callback, args=("right",))
         st.button("▼", key="down", on_click=move_callback, args=("down",))
+
+
+def shop(game):
+    with st.container(key="shop"):
+        st.markdown(f"**Merchant:** What can I get you? You have 💰 {game.player.gold}")
+        # the keys shop_1, shop_2, ... let game_js.py map them to the number keys
+        for number, (item, label, price) in enumerate(game_def.shop_offers(game), start=1):
+            st.button(
+                f"[{number}] {label} for 💰 {price}",
+                key=f"shop_{number}",
+                on_click=buy_callback,
+                args=(item,),
+                disabled=game.player.gold < price,
+                use_container_width=True,
+            )
+        st.button(
+            "Leave (Esc)",
+            key="leave",
+            on_click=leave_shop_callback,
+            use_container_width=True,
+        )
 
 
 def end_screen(game):

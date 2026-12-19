@@ -8,6 +8,7 @@ const KEY_TO_BUTTON = {
   ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
   KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down',
   KeyQ: 'potion',
+  Digit1: 'shop_1', Digit2: 'shop_2', Digit3: 'shop_3', Escape: 'leave',
 };
 const MIN_DELAY_MS = 80;
 let lastPress = 0;

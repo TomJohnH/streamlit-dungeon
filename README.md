@@ -10,7 +10,7 @@ Streamlit recalculates whole app in response to user input. This feature can be 
 
 ## How to play
 
-Move with the arrow keys, WASD or the on-screen buttons. Walk into a monster to attack it, press Q to drink a potion, and find the ladder on every floor. Monsters only act when you do.
+Move with the arrow keys, WASD or the on-screen buttons. Walk into a monster to attack it, press Q to drink a potion, and find the ladder on every floor. Monsters only act when you do. Walk into the merchant to spend gold on potions and weapons (number keys buy, Esc leaves).
 
 Open the app with `?dev=1` in the address to get the developer options (god mode and fly mode).
 
@@ -19,6 +19,9 @@ To add a level, put its csv file in the main folder, add its config to `level_co
 **Change log:**
 
 19.12.2026
+- fog of war: you only see what is in your line of sight
+- merchant and weapons, so gold is finally useful
+- new monster types: fast imps, mimics disguised as chests and a slow but strong ogre
 - turn-based combat: walk into monsters to attack them, monsters have health
 - potions, experience levels and multiple floors
 - camera follows the player, so the game is faster and no longer needs auto-scrolling

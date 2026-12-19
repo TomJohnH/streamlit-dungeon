@@ -33,6 +33,10 @@ h3 {
     image-rendering: pixelated;
 }
 
+.view .dim {
+    opacity: 0.4;
+}
+
 .view .potion {
     /* the flask is smaller than a tile */
     transform: scale(0.6);
@@ -90,6 +94,12 @@ h3 {
     justify-content: space-between;
     gap: 0.25rem 1rem;
     font-size: 0.875rem;
+}
+
+.hud img {
+    height: 1.25rem;
+    vertical-align: middle;
+    image-rendering: pixelated;
 }
 
 .hp-bar {
@@ -156,6 +166,12 @@ h3 {
 .st-key-dpad button {
     /* no zoom on double tap */
     touch-action: manipulation;
+}
+
+.st-key-shop {
+    max-width: 26rem;
+    margin: 0 auto;
+    gap: 0.4rem;
 }
 
 /* ---------- End screen ---------- */
