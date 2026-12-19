@@ -1,3 +1,25 @@
+import base64
+import mimetypes
+from functools import lru_cache
+from pathlib import Path
+
+GRAPHICS_DIR = Path(__file__).parent / "graphics"
+
+
+@lru_cache(maxsize=None)
+def local_image(path):
+    """
+    Return a file from the graphics folder as a data URI usable in <img src="...">.
+
+    Args:
+        path (str): Path relative to the graphics folder, e.g. "tileset/box.png".
+                    File names are case-sensitive on streamlit.app (Linux).
+    """
+    mime_type = mimetypes.guess_type(path)[0]
+    encoded = base64.b64encode((GRAPHICS_DIR / path).read_bytes()).decode("ascii")
+    return f"data:{mime_type};base64,{encoded}"
+
+
 # ---------------- levels configuration ----------------
 
 level_config = """
@@ -102,41 +124,39 @@ level_config = """
 # ---------------- tilset dictionary ----------------
 
 tileset = {
-    "@": "https://oshi.at/ZMUu/avRY.gif",
-    "W": "https://thumbs2.imgbox.com/10/db/7zaxbIP8_t.png",  # wall
-    "FP": "https://thumbs2.imgbox.com/29/22/5rTLr6WH_t.png",  # floor_plain
-    # "FP": "https://oshi.at/PQkn/ExtR.png",  # floor 1 tilset 2
-    "CAT": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/other/cat.gif",  # cat
-    "M": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/other/monster.gif",  # monster, skeleton
-    "FS": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/floor_stain_1.png",
+    "@": local_image("other/player.gif"),
+    "W": local_image("tileset/wall_center.png"),  # wall
+    "FP": local_image("tileset/floor_plain.png"),  # floor_plain
+    "CAT": local_image("other/cat.gif"),  # cat
+    "M": local_image("other/monster.gif"),  # monster, skeleton
+    "FS": local_image("tileset/floor_stain_1.png"),
     "E": "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==",
-    "FE3": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/floor_edge_3.png",  # floor_edge_3
-    "WON": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/Wall_outer_n.png",  # Wall_outer_n
-    "WOE": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/Wall_outer_e.png",  # Wall_outer_e
-    "WONE": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/Wall_outer_ne.png",  # Wall_outer_ne
-    "WOW": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/Wall_outer_w.png",  # Wall_outer_w
-    "WONW": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/Wall_outer_nw.png",  # wall_outer_nw
-    "WFR": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/Wall_front_right.png",  # wall front right
-    "WTR": "https://oshi.at/QpWg/Mfxv.png",  # wall top right
-    # "DK": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/wall_missing_brick_2.png",  # darkness
-    "WMB": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/wall_missing_brick_2.png",  # wall missing brick 1
-    "BOX": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/box.png",  # box
-    "DR": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/darkness_right.png",  # darkenss right
-    "DB": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/darkness_bottom.png",  # darkness bottom
-    "T": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/other/torch.gif",  # torch
-    "FMN1": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/floor_mud_n_1.png",  # floor_mud_n_1
-    "FMN2": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/floor_mud_n_2.png",  # floor_mud_n_2
-    "FMNE": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/floor_mud_ne.png",  # floor_mud_ne
-    "CGOF": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/chest_golden_open_full.png",  # chest_golden_open_full
-    "CGOO": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/chest_open_empty.png",  # chest_open_empty
-    "FL": "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/tileset/Floor_ladder.png",  # Floor_ladder
+    "FE3": local_image("tileset/floor_edge_3.png"),  # floor_edge_3
+    "WON": local_image("tileset/Wall_outer_n.png"),  # Wall_outer_n
+    "WOE": local_image("tileset/Wall_outer_e.png"),  # Wall_outer_e
+    "WONE": local_image("tileset/Wall_outer_ne.png"),  # Wall_outer_ne
+    "WOW": local_image("tileset/Wall_outer_w.png"),  # Wall_outer_w
+    "WONW": local_image("tileset/Wall_outer_nw.png"),  # wall_outer_nw
+    "WFR": local_image("tileset/Wall_front_right.png"),  # wall front right
+    "WTR": local_image("tileset/wall_top_right.png"),  # wall top right
+    # "DK": local_image("tileset/wall_missing_brick_2.png"),  # darkness
+    "WMB": local_image("tileset/wall_missing_brick_2.png"),  # wall missing brick 1
+    "BOX": local_image("tileset/box.png"),  # box
+    "DR": local_image("tileset/darkness_right.png"),  # darkenss right
+    "DB": local_image("tileset/darkness_bottom.png"),  # darkness bottom
+    "T": local_image("other/torch.gif"),  # torch
+    "FMN1": local_image("tileset/floor_mud_n_1.png"),  # floor_mud_n_1
+    "FMN2": local_image("tileset/floor_mud_n_2.png"),  # floor_mud_n_2
+    "FMNE": local_image("tileset/floor_mud_ne.png"),  # floor_mud_ne
+    "CGOF": local_image("tileset/chest_golden_open_full.png"),  # chest_golden_open_full
+    "CGOO": local_image("tileset/chest_open_empty.png"),  # chest_open_empty
+    "FL": local_image("tileset/Floor_ladder.png"),  # Floor_ladder
 }
 
 tileset_movable = {
     "@": True,
     "W": False,
     "FP": True,  # floor_plain
-    # "FP": "https://oshi.at/PQkn/ExtR.png",  # floor 1 tilset 2
     "CAT": True,
     "M": True,  # monster, skeleton
     "FS": True,
@@ -161,4 +181,4 @@ tileset_movable = {
     "FL": True,
 }
 
-player_img = "https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/other/player.gif"
+player_img = local_image("other/player.gif")

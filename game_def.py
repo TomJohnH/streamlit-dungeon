@@ -428,7 +428,7 @@ def create_text_bubble_html(text, x, y):
     return f"""
         <div class="container_text" style="position: relative; 
         grid-column-start: {x}; grid-row-start: {y}; grid-column-end: {x+4};">
-            <img src="https://raw.githubusercontent.com/TomJohnH/streamlit-dungeon/main/graphics/other/message.png">
+            <img src="{game_config.local_image('other/message.png')}">
             <div style="position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); font-size:0.875rem;">{text}</div>
         </div>
     """
